@@ -102,7 +102,12 @@ try {
   const debugPort = await availablePort();
   server = spawn(path.join(root, "start.sh"), [], {
     cwd: root,
-    env: { ...process.env, OPENXIYOU_PORT: String(appPort), OPENXIYOU_NO_BROWSER: "1" },
+    env: {
+      ...process.env,
+      OPENXIYOU_PORT: String(appPort),
+      OPENXIYOU_NO_BROWSER: "1",
+      OPENXIYOU_CHAT_MODE: "fixed_test",
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   await waitFor(async () => {

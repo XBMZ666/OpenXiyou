@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenXiyou 阶段 1：只提供网页和固定测试回答，不连接 DeepSeek。"""
+"""OpenXiyou 阶段 2：本地网页服务与 DeepSeek 接口接入。"""
 
 from __future__ import annotations
 
@@ -13,9 +13,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from deepseek_client import DeepSeekClient, DeepSeekError
+from safety import basic_safety_reply
+
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
 SETTINGS_PATH = ROOT_DIR / "config" / "settings.json"
+PRIVATE_PATH = ROOT_DIR / "config" / "private.json"
 HOST = "127.0.0.1"
 
 
@@ -23,7 +27,13 @@ def load_settings() -> dict:
     defaults = {
         "port": 8000,
         "max_message_length": 2000,
-        "max_request_bytes": 20000,
+        "max_request_bytes": 80000,
+        "deepseek_base_url": "https://api.deepseek.com",
+        "deepseek_model": "deepseek-flash",
+        "deepseek_timeout_seconds": 45,
+        "max_output_tokens": 1200,
+        "max_history_messages": 8,
+        "max_history_chars": 8000,
     }
     try:
         with SETTINGS_PATH.open("r", encoding="utf-8") as file:
@@ -36,17 +46,80 @@ def load_settings() -> dict:
     if not isinstance(loaded, dict):
         raise ValueError("公开配置必须是 JSON 对象")
     settings = {**defaults, **loaded}
-    for key in ("port", "max_message_length", "max_request_bytes"):
+    integer_keys = (
+        "port",
+        "max_message_length",
+        "max_request_bytes",
+        "max_output_tokens",
+        "max_history_messages",
+        "max_history_chars",
+    )
+    for key in integer_keys:
         value = settings.get(key)
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"配置项 {key} 必须是整数")
+    timeout = settings.get("deepseek_timeout_seconds")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise ValueError("配置项 deepseek_timeout_seconds 必须是数字")
+    for key in ("deepseek_base_url", "deepseek_model"):
+        if not isinstance(settings.get(key), str) or not settings[key].strip():
+            raise ValueError(f"配置项 {key} 必须是非空文字")
     if not 0 <= settings["port"] <= 65535:
         raise ValueError("端口必须在 0 到 65535 之间")
     if settings["max_message_length"] < 1:
         raise ValueError("max_message_length 必须大于 0")
     if settings["max_request_bytes"] < 256:
         raise ValueError("max_request_bytes 不能小于 256")
+    if not 0 < float(timeout) <= 120:
+        raise ValueError("deepseek_timeout_seconds 必须在 0 到 120 秒之间")
+    if not 1 <= settings["max_output_tokens"] <= 8192:
+        raise ValueError("max_output_tokens 必须在 1 到 8192 之间")
+    if not 0 <= settings["max_history_messages"] <= 20:
+        raise ValueError("max_history_messages 必须在 0 到 20 之间")
+    if settings["max_history_chars"] < 1:
+        raise ValueError("max_history_chars 必须大于 0")
     return settings
+
+
+def load_private_key(path: Path) -> str:
+    try:
+        with path.open("r", encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return ""
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"私密配置不是有效的 JSON：第 {exc.lineno} 行") from exc
+    except OSError as exc:
+        raise ValueError(f"无法读取私密配置：{exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("私密配置必须是 JSON 对象")
+    key = data.get("deepseek_api_key", "")
+    if not isinstance(key, str):
+        raise ValueError("deepseek_api_key 必须是文字")
+    return key.strip()
+
+
+def validate_history(data: dict, settings: dict) -> list[dict[str, str]]:
+    history = data.get("history", [])
+    if not isinstance(history, list):
+        raise RequestError(400, "对话记录格式不正确，请刷新页面后重试")
+    cleaned = []
+    total_chars = 0
+    for item in history:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+            raise RequestError(400, "对话记录包含无法识别的角色，请刷新页面后重试")
+        content = item.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise RequestError(400, "对话记录包含空白内容，请刷新页面后重试")
+        content = content.strip()
+        if len(content) > settings["max_message_length"]:
+            raise RequestError(400, "对话记录中有内容过长，请刷新页面后重试")
+        total_chars += len(content)
+        cleaned.append({"role": item["role"], "content": content})
+    if total_chars > settings["max_history_chars"]:
+        raise RequestError(400, "本次携带的对话记录过长，请刷新页面后重试")
+    limit = settings["max_history_messages"]
+    return cleaned[-limit:] if limit > 0 else []
 
 
 class OpenXiyouServer(ThreadingHTTPServer):
@@ -55,17 +128,26 @@ class OpenXiyouServer(ThreadingHTTPServer):
 
 
 class OpenXiyouHandler(BaseHTTPRequestHandler):
-    server_version = "OpenXiyou/0.1"
+    server_version = "OpenXiyou/0.2"
     settings: dict = {}
+    chat_mode = "deepseek"
+    deepseek_client: DeepSeekClient | None = None
+    deepseek_verified = False
+
+    def log_message(self, format: str, *args) -> None:
+        """只写本地请求路径，不写请求正文、回答或密钥。"""
+        super().log_message(format, *args)
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
         if path == "/api/health":
             self.send_json(200, {
                 "status": "ok",
-                "stage": 1,
-                "mode": "fixed_test_reply",
-                "deepseek_connected": False,
+                "stage": 2,
+                "mode": self.chat_mode,
+                "deepseek_configured": self.chat_mode == "fixed_test" or self.deepseek_client is not None,
+                "deepseek_connected": self.deepseek_verified,
+                "model": self.settings["deepseek_model"],
             })
             return
         if path in ("/", "/index.html"):
@@ -101,21 +183,55 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
                     400,
                     f"问题最多 {self.settings['max_message_length']} 个字符，请缩短后再试",
                 )
+            history = validate_history(data, self.settings)
         except RequestError as exc:
             self.send_json(exc.status, {"error": exc.message})
             return
 
-        reply = (
-            f"阶段 1 测试回答：我已收到“{message}”。"
-            "网页与本地 Python 程序连接正常。当前尚未接入 DeepSeek 和校园资料库，"
-            "因此这条回答只用于验证使用流程，不作为校园事实依据。"
-        )
+        safety_reply = basic_safety_reply(message)
+        if safety_reply is not None:
+            self.send_json(200, {
+                "reply": safety_reply,
+                "sources": [{"name": "OpenXiyou 基础安全规则", "detail": "本地处理，未调用 DeepSeek"}],
+                "save_to_history": False,
+                "mode": "local_safety",
+            })
+            return
+
+        if self.chat_mode == "fixed_test":
+            reply = (
+                f"阶段 1 回归测试回答：我已收到“{message}”。"
+                "网页与本地 Python 程序连接正常。此模式只用于自动化测试，不作为校园事实依据。"
+            )
+            self.send_json(200, {
+                "reply": reply,
+                "sources": [{"name": "本地回归测试程序", "detail": "固定测试回答"}],
+                "save_to_history": True,
+                "mode": "fixed_test",
+            })
+            return
+
+        if self.deepseek_client is None:
+            self.send_json(503, {
+                "error": "尚未配置 DeepSeek 密钥。请在项目目录运行 python3 configure_deepseek.py，完成后重新启动程序"
+            })
+            return
+
+        try:
+            reply = self.deepseek_client.chat(message, history)
+        except DeepSeekError as exc:
+            self.send_json(exc.status, {"error": exc.user_message})
+            return
+
+        type(self).deepseek_verified = True
         self.send_json(200, {
             "reply": reply,
             "sources": [{
-                "name": "阶段 1 本地测试程序",
-                "detail": "固定测试回答，尚未检索校园资料",
+                "name": "DeepSeek 通用模型回答",
+                "detail": f"{self.settings['deepseek_model']}；尚未检索校园资料，不能作为学校官方依据",
             }],
+            "save_to_history": True,
+            "mode": "deepseek",
         })
 
     def read_json_body(self) -> dict:
@@ -180,7 +296,7 @@ class RequestError(Exception):
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段 1 本地测试服务")
+    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段 2 本地服务")
     parser.add_argument("--port", type=int, help="覆盖配置文件中的端口；测试时可用 0 自动选择")
     parser.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
     return parser.parse_args()
@@ -194,11 +310,34 @@ def main() -> int:
         port = args.port if args.port is not None else int(raw_port) if raw_port else settings["port"]
         if not 0 <= port <= 65535:
             raise ValueError("端口必须在 0 到 65535 之间")
+        chat_mode = os.environ.get("OPENXIYOU_CHAT_MODE", "deepseek")
+        if chat_mode not in ("deepseek", "fixed_test"):
+            raise ValueError("OPENXIYOU_CHAT_MODE 只支持 deepseek 或 fixed_test")
+        base_url = os.environ.get("OPENXIYOU_DEEPSEEK_BASE_URL", settings["deepseek_base_url"])
+        raw_timeout = os.environ.get("OPENXIYOU_DEEPSEEK_TIMEOUT_SECONDS")
+        timeout = float(raw_timeout) if raw_timeout else float(settings["deepseek_timeout_seconds"])
+        if not 0 < timeout <= 120:
+            raise ValueError("DeepSeek 超时时间必须在 0 到 120 秒之间")
+        private_path = Path(os.environ.get("OPENXIYOU_PRIVATE_CONFIG", str(PRIVATE_PATH)))
+        api_key = load_private_key(private_path) if chat_mode == "deepseek" else ""
     except ValueError as exc:
         print(f"启动失败：{exc}", file=sys.stderr, flush=True)
         return 1
 
+    client = None
+    if chat_mode == "deepseek" and api_key:
+        client = DeepSeekClient(
+            api_key=api_key,
+            base_url=base_url,
+            model=settings["deepseek_model"],
+            timeout_seconds=timeout,
+            max_output_tokens=settings["max_output_tokens"],
+        )
+
     OpenXiyouHandler.settings = settings
+    OpenXiyouHandler.chat_mode = chat_mode
+    OpenXiyouHandler.deepseek_client = client
+    OpenXiyouHandler.deepseek_verified = False
     try:
         server = OpenXiyouServer((HOST, port), OpenXiyouHandler)
     except OSError as exc:
@@ -210,9 +349,14 @@ def main() -> int:
 
     actual_port = server.server_address[1]
     url = f"http://{HOST}:{actual_port}"
-    print("OpenXiyou 阶段 1 测试版已启动", flush=True)
+    print("OpenXiyou 阶段 2 已启动", flush=True)
     print(f"OPENXIYOU_URL={url}", flush=True)
-    print("当前只返回固定测试回答，尚未接入 DeepSeek。", flush=True)
+    if chat_mode == "fixed_test":
+        print("当前为本地回归测试模式，不会调用 DeepSeek。", flush=True)
+    elif client is None:
+        print("尚未配置 DeepSeek 密钥；请运行 python3 configure_deepseek.py 后重新启动。", flush=True)
+    else:
+        print(f"DeepSeek 密钥已加载，模型为 {settings['deepseek_model']}；发送问题时才会联网。", flush=True)
     print("停止方法：在启动窗口按 Ctrl+C。", flush=True)
 
     if not args.no_browser and os.environ.get("OPENXIYOU_NO_BROWSER") != "1":

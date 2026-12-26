@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="OpenXiyou 阶段 1 本地测试版">
+  <meta name="description" content="OpenXiyou 阶段 2 DeepSeek 接入版">
   <title>OpenXiyou · 西邮校园智能体</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -18,18 +18,18 @@
           <small>西邮校园智能体</small>
         </span>
       </a>
-      <span class="stage-badge">阶段 1 · 本地测试版</span>
+      <span class="stage-badge">阶段 2 · DeepSeek 接入版</span>
     </header>
 
     <main class="main-content">
       <section class="intro" aria-labelledby="page-title">
         <p class="eyebrow">为西邮同学而建</p>
         <h1 id="page-title">校园问题，从这里开始。</h1>
-        <p class="intro-copy">当前版本用于验证网页与本地程序的连接。回答均为固定测试内容，尚未接入 DeepSeek 和校园资料库。</p>
+        <p class="intro-copy">当前版本可以联网调用 DeepSeek，但尚未检索校园资料。学校位置、学分和规定等具体事实，仍需等待后续资料库提供可靠依据。</p>
         <div class="feature-list" aria-label="当前能力">
-          <span>本地网页运行</span>
-          <span>固定测试回答</span>
-          <span>不保存聊天记录</span>
+          <span>多轮对话</span>
+          <span>密钥仅保存在本机</span>
+          <span>不保存聊天日志</span>
         </div>
       </section>
 
@@ -37,7 +37,7 @@
         <div class="chat-header">
           <div>
             <h2>OpenXiyou 助手</h2>
-            <p>阶段 1 功能验证</p>
+            <p>通用模型问答 · 非学校官方答复</p>
           </div>
           <div id="connection-status" class="connection checking" role="status">
             <span class="status-dot" aria-hidden="true"></span>
@@ -49,7 +49,7 @@
           <article class="message assistant-message">
             <div class="message-label">OpenXiyou</div>
             <div class="message-bubble">
-              <p>你好，我是 OpenXiyou 的阶段 1 测试版本。你可以输入任意问题，我会返回固定测试回答，用来确认网页和本地程序是否连接正常。</p>
+              <p>你好，我是 OpenXiyou。当前可以借助 DeepSeek 进行通用问答，但还没有接入西邮资料库，因此不会把猜测当作学校事实。请不要输入密码、身份证号或详细住址等敏感信息。</p>
             </div>
           </article>
         </div>
@@ -57,12 +57,12 @@
         <div id="error-banner" class="error-banner" role="alert" hidden></div>
 
         <form id="chat-form" class="composer" data-pending="false">
-          <label for="message-input" class="input-label">输入测试问题</label>
-          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：心理中心在哪里？" required></textarea>
+          <label for="message-input" class="input-label">输入问题</label>
+          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：怎样制定一份大一学习计划？" required></textarea>
           <div class="composer-bottom">
             <div>
               <span id="char-count" class="char-count">0 / 2000</span>
-              <p class="input-hint">Enter 发送，Shift + Enter 换行</p>
+              <p class="input-hint">Enter 发送，Shift + Enter 换行；刷新页面会清空对话</p>
             </div>
             <button id="send-button" type="submit">发送</button>
           </div>
@@ -70,7 +70,7 @@
       </section>
     </main>
 
-    <footer class="footer">阶段 1 仅验证本地使用流程，不提供真实校园答案或专业心理建议。</footer>
+    <footer class="footer">聊天内容会发送至 DeepSeek 处理。本版本不提供学校官方资料依据或专业心理建议。</footer>
   </div>
 </body>
 </html>

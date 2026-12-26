@@ -35,14 +35,16 @@ def request(port: int, path: str, data: bytes | None = None) -> tuple[int, bytes
 
 
 class RunningServer:
-    def __init__(self, port: int, use_start_script: bool = False):
+    def __init__(self, port: int, use_start_script: bool = False, extra_env: dict | None = None):
         self.port = port
         self.use_start_script = use_start_script
+        self.extra_env = extra_env or {}
         self.process: subprocess.Popen[str] | None = None
         self.output = ""
 
     def start(self) -> None:
         env = os.environ.copy()
+        env.update(self.extra_env)
         env["OPENXIYOU_PORT"] = str(self.port)
         env["OPENXIYOU_NO_BROWSER"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
@@ -92,7 +94,7 @@ class StageOneTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.server = RunningServer(available_port())
+        cls.server = RunningServer(available_port(), extra_env={"OPENXIYOU_CHAT_MODE": "fixed_test"})
         cls.server.start()
 
     @classmethod
@@ -103,7 +105,8 @@ class StageOneTests(unittest.TestCase):
         status, body, headers = request(self.server.port, "/api/health")
         self.assertEqual(status, 200)
         health = json.loads(body)
-        self.assertEqual(health["stage"], 1)
+        self.assertEqual(health["stage"], 2)
+        self.assertEqual(health["mode"], "fixed_test")
         self.assertFalse(health["deepseek_connected"])
         self.assertEqual(headers.get("Cache-Control"), "no-store")
         for path, marker in [
@@ -123,8 +126,8 @@ class StageOneTests(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual(status, 200)
         self.assertIn("心理中心在哪里？", data["reply"])
-        self.assertIn("尚未接入 DeepSeek", data["reply"])
-        self.assertEqual(data["sources"][0]["name"], "阶段 1 本地测试程序")
+        self.assertIn("回归测试回答", data["reply"])
+        self.assertEqual(data["sources"][0]["name"], "本地回归测试程序")
 
     def test_03_empty_and_whitespace_messages_are_rejected(self) -> None:
         for message in ("", "   \n\t"):
@@ -165,7 +168,11 @@ class StageOneTests(unittest.TestCase):
         port = available_port()
         for iteration in range(1, 4):
             with self.subTest(iteration=iteration):
-                running = RunningServer(port, use_start_script=True)
+                running = RunningServer(
+                    port,
+                    use_start_script=True,
+                    extra_env={"OPENXIYOU_CHAT_MODE": "fixed_test"},
+                )
                 try:
                     running.start()
                     status, _, _ = request(port, "/")
@@ -202,7 +209,16 @@ class StageOneTests(unittest.TestCase):
     def test_09_no_real_key_in_public_code(self) -> None:
         import re
         pattern = re.compile(r"(?i)sk-[a-z0-9]{8,}")
-        paths = [ROOT / "server.py", ROOT / "start.sh", *list((ROOT / "web").glob("*")), *list((ROOT / "config").glob("*.json"))]
+        paths = [
+            ROOT / "server.py",
+            ROOT / "start.sh",
+            *list((ROOT / "web").glob("*")),
+            *[
+                path for path in (ROOT / "config").glob("*.json")
+                if path.name != "private.json"
+            ],
+        ]
+        self.assertNotIn(ROOT / "config" / "private.json", paths)
         for path in paths:
             with self.subTest(path=path.name):
                 self.assertIsNone(pattern.search(path.read_text(encoding="utf-8")))
@@ -213,6 +229,7 @@ class StageOneTests(unittest.TestCase):
         env = os.environ.copy()
         env["OPENXIYOU_PORT"] = str(port)
         env["BROWSER"] = "echo"
+        env["OPENXIYOU_CHAT_MODE"] = "fixed_test"
         env.pop("OPENXIYOU_NO_BROWSER", None)
         process = subprocess.Popen(
             [str(ROOT / "start.sh")],

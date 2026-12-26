@@ -9,7 +9,9 @@ const charCount = document.getElementById("char-count");
 const connection = document.getElementById("connection-status");
 const connectionText = document.getElementById("connection-text");
 const maxLength = Number(input.getAttribute("maxlength"));
+const maxHistoryMessages = 8;
 let pending = false;
+let conversation = [];
 
 function updateCharCount() {
   charCount.textContent = `${input.value.length} / ${maxLength}`;
@@ -49,6 +51,7 @@ function addMessage(role, text, sources = []) {
   article.append(label, bubble);
   messages.appendChild(article);
   messages.scrollTop = messages.scrollHeight;
+  return article;
 }
 
 function setPending(value) {
@@ -70,8 +73,9 @@ async function sendMessage() {
     return;
   }
 
+  const history = conversation.slice(-maxHistoryMessages);
   setPending(true);
-  addMessage("user", message);
+  const userArticle = addMessage("user", message);
   input.value = "";
   updateCharCount();
 
@@ -79,15 +83,29 @@ async function sendMessage() {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, history }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(data.error || `请求失败（状态 ${response.status}）`);
     }
     addMessage("assistant", data.reply, data.sources || []);
+    if (data.save_to_history !== false) {
+      conversation.push(
+        { role: "user", content: message },
+        { role: "assistant", content: data.reply },
+      );
+      conversation = conversation.slice(-16);
+    }
+    if (data.mode === "deepseek") {
+      connection.className = "connection online";
+      connectionText.textContent = "本地程序与 DeepSeek 已连接";
+    }
   } catch (error) {
-    showError(`本次发送失败：${error.message}。请检查本地程序是否仍在运行，然后重新发送。`);
+    userArticle.remove();
+    input.value = message;
+    updateCharCount();
+    showError(`本次发送失败：${error.message}。问题已保留在输入框，可手动重新发送。`);
   } finally {
     setPending(false);
     input.focus();
@@ -111,12 +129,21 @@ async function checkHealth() {
   try {
     const response = await fetch("/api/health", { cache: "no-store" });
     if (!response.ok) throw new Error("健康检查失败");
-    connection.className = "connection online";
-    connectionText.textContent = "本地程序已连接";
+    const health = await response.json();
+    if (health.mode === "fixed_test") {
+      connection.className = "connection online";
+      connectionText.textContent = "本地回归测试模式";
+    } else if (health.deepseek_configured) {
+      connection.className = "connection online";
+      connectionText.textContent = "本地已连接 · DeepSeek 待调用";
+    } else {
+      connection.className = "connection warning";
+      connectionText.textContent = "本地已连接 · 未配置密钥";
+    }
   } catch (error) {
     connection.className = "connection offline";
     connectionText.textContent = "本地程序连接失败";
-    showError("无法连接本地 Python 程序，请确认启动窗口仍在运行。 ");
+    showError("无法连接本地 Python 程序，请确认启动窗口仍在运行。");
   }
 }
 

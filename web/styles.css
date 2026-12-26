@@ -163,6 +163,7 @@ h1 {
 
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #d09127; }
 .connection.online .status-dot { background: var(--success); }
+.connection.warning .status-dot { background: #d09127; }
 .connection.offline .status-dot { background: var(--error); }
 
 .messages {
