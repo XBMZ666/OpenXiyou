@@ -28,7 +28,7 @@ function updateModeNotice() {
       ? "联网增强已开启：当前问题和最近对话将发送至 DeepSeek，可能产生接口费用。"
       : "联网增强已开启，但尚未配置密钥；本次会保留离线结果，不会调用 DeepSeek。";
   } else {
-    modeNotice.textContent = "当前问题只由本机知识库处理，不会发送到 DeepSeek。";
+    modeNotice.textContent = "当前问题只由本机知识库或规则工具处理，不会发送到 DeepSeek。";
   }
 }
 

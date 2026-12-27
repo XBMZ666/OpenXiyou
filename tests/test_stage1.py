@@ -105,7 +105,7 @@ class StageOneTests(unittest.TestCase):
         status, body, headers = request(self.server.port, "/api/health")
         self.assertEqual(status, 200)
         health = json.loads(body)
-        self.assertEqual(health["stage"], 3)
+        self.assertEqual(health["stage"], 4)
         self.assertEqual(health["mode"], "fixed_test")
         self.assertFalse(health["deepseek_connected"])
         self.assertEqual(headers.get("Cache-Control"), "no-store")

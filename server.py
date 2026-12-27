@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenXiyou 阶段 3：本地校园知识库、双模式问答与 DeepSeek 联网增强。"""
+"""OpenXiyou 阶段4：本地知识、确定性规则工具与可选 DeepSeek 增强。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from deepseek_client import DeepSeekClient, DeepSeekError
+from gpa_calculator import RuleInputError
 from knowledge_base import KnowledgeBase
+from rule_router import RuleRouter
 from safety import basic_safety_reply
 from semantic_retriever import SemanticRetriever
 
@@ -131,10 +133,11 @@ class OpenXiyouServer(ThreadingHTTPServer):
 
 
 class OpenXiyouHandler(BaseHTTPRequestHandler):
-    server_version = "OpenXiyou/0.4"
+    server_version = "OpenXiyou/0.5"
     settings: dict = {}
     chat_mode = "dual"
     knowledge_base: KnowledgeBase
+    rule_router: RuleRouter
     deepseek_client: DeepSeekClient | None = None
     deepseek_verified = False
 
@@ -147,11 +150,16 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self.send_json(200, {
                 "status": "ok",
-                "stage": 3,
+                "stage": 4,
                 "mode": self.chat_mode,
                 "default_mode": "local",
                 "knowledge_count": len(self.knowledge_base.entries),
                 "semantic": self.knowledge_base.semantic_status(),
+                "rules": {
+                    "gpa": self.rule_router.gpa.rule["status"],
+                    "gpa_rule_id": self.rule_router.gpa.rule["id"],
+                    "second_classroom": self.rule_router.second_classroom.rule["status"],
+                },
                 "deepseek_configured": self.chat_mode == "fixed_test" or self.deepseek_client is not None,
                 "deepseek_connected": self.deepseek_verified,
                 "model": self.settings["deepseek_model"],
@@ -174,11 +182,25 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
-        if path != "/api/chat":
+        if path not in ("/api/chat", "/api/rules/gpa"):
             self.send_json(404, {"error": "没有找到这个接口"})
             return
         try:
             data = self.read_json_body()
+        except RequestError as exc:
+            self.send_json(exc.status, {"error": exc.message})
+            return
+
+        if path == "/api/rules/gpa":
+            try:
+                result = self.rule_router.gpa.calculate(data.get("courses"))
+            except RuleInputError as exc:
+                self.send_json(400, {"error": str(exc), "rule_id": self.rule_router.gpa.rule["id"]})
+                return
+            self.send_json(200, result)
+            return
+
+        try:
             message = data.get("message")
             if not isinstance(message, str):
                 raise RequestError(400, "问题必须是文字")
@@ -221,6 +243,11 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
                 "save_to_history": True,
                 "mode": "fixed_test",
             })
+            return
+
+        rule_result = self.rule_router.answer(message)
+        if rule_result is not None:
+            self.send_json(200, rule_result)
             return
 
         local_result = self.knowledge_base.local_answer(message)
@@ -329,7 +356,7 @@ class RequestError(Exception):
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段 3 双模式校园问答服务")
+    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段4校园问答与规则工具服务")
     parser.add_argument("--port", type=int, help="覆盖配置文件中的端口；测试时可用 0 自动选择")
     parser.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
     return parser.parse_args()
@@ -348,6 +375,7 @@ def main() -> int:
             raise ValueError("OPENXIYOU_CHAT_MODE 只支持 dual 或 fixed_test")
         knowledge_path = Path(os.environ.get("OPENXIYOU_KNOWLEDGE_DIR", str(KNOWLEDGE_DIR)))
         knowledge_base = KnowledgeBase(knowledge_path)
+        rule_router = RuleRouter(knowledge_path)
         semantic_enabled = os.environ.get("OPENXIYOU_SEMANTIC", "1") == "1" and chat_mode != "fixed_test"
         if semantic_enabled:
             model_path = Path(os.environ.get("OPENXIYOU_SEMANTIC_MODEL_DIR", str(ROOT_DIR / "models")))
@@ -385,6 +413,7 @@ def main() -> int:
     OpenXiyouHandler.settings = settings
     OpenXiyouHandler.chat_mode = chat_mode
     OpenXiyouHandler.knowledge_base = knowledge_base
+    OpenXiyouHandler.rule_router = rule_router
     OpenXiyouHandler.deepseek_client = client
     OpenXiyouHandler.deepseek_verified = False
     try:
@@ -398,9 +427,10 @@ def main() -> int:
 
     actual_port = server.server_address[1]
     url = f"http://{HOST}:{actual_port}"
-    print("OpenXiyou 阶段 3 已启动", flush=True)
+    print("OpenXiyou 阶段4已启动", flush=True)
     print(f"OPENXIYOU_URL={url}", flush=True)
     print(f"本地知识库已加载 {len(knowledge_base.entries)} 条校园问答；默认不联网。", flush=True)
+    print("绩点规则已启用；第二课堂正式规则不足，当前只做资料不足提示。", flush=True)
     if semantic_enabled:
         print("本地语义检索已配置：首次文字检索未命中时按需加载，只读取本地模型。", flush=True)
     else:

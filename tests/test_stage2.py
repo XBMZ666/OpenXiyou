@@ -124,7 +124,7 @@ class StageTwoTests(unittest.TestCase):
         status, body, _ = request(self.app.port, "/api/health")
         health = json.loads(body)
         self.assertEqual(status, 200)
-        self.assertEqual(health["stage"], 3)
+        self.assertEqual(health["stage"], 4)
         self.assertEqual(health["mode"], "dual")
         self.assertTrue(health["deepseek_configured"])
         self.assertEqual(health["model"], "deepseek-flash")

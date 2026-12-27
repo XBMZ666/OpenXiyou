@@ -1,0 +1,18 @@
+{
+  "id": "XUPT-SECOND-CLASSROOM-PENDING",
+  "status": "insufficient_official_rules",
+  "name": "西安邮电大学第二课堂条件判断规则（待正式资料）",
+  "applicable_colleges": [],
+  "applicable_grades": [],
+  "required_profile_fields": ["college", "grade", "campus", "available_hours_per_week"],
+  "required_total_credits": null,
+  "categories": [],
+  "source_ids": [],
+  "missing_materials": [
+    "适用于用户学院和年级的现行培养方案或第二课堂毕业条件",
+    "各类别最低要求、总量要求、认定限制和不可重复计算规则",
+    "用户已经审核通过的分类记录",
+    "带主办方、时间、校区和认定类别的真实活动清单"
+  ],
+  "note": "旧学院细则、预科办法和活动宣传不能替代现行本科毕业条件。规则状态不是active时，评估器必须拒绝给出完成或毕业结论。"
+}

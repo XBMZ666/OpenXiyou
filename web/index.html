@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="OpenXiyou 阶段 3：离线校园资料问答与 DeepSeek 联网增强">
+  <meta name="description" content="OpenXiyou 阶段4：校园资料问答、可复算绩点工具与可选联网增强">
   <title>OpenXiyou · 西邮校园智能体</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -15,7 +15,7 @@
         <span class="brand-mark" aria-hidden="true">OX</span>
         <span><strong>OpenXiyou</strong><small>西邮校园智能体</small></span>
       </a>
-      <span class="stage-badge">阶段 3 · 校园资料问答</span>
+      <span class="stage-badge">阶段 4 · 规则工具开发中</span>
     </header>
 
     <main class="main-content">
@@ -25,8 +25,8 @@
         <p class="intro-copy">默认在本机查询校园知识，无需联网。只有主动开启联网增强时，问题才会发送给 DeepSeek；没有可靠资料时，不把猜测当作学校事实。</p>
         <div class="feature-list" aria-label="当前能力">
           <span>30 条首批校园问答</span>
-          <span>离线可用</span>
-          <span>来源与日期可查</span>
+          <span>2026 版绩点工具</span>
+          <span>规则与来源可查</span>
         </div>
       </section>
 
@@ -50,19 +50,19 @@
             <span><strong>联网增强</strong><small>需要联网 · 使用 DeepSeek · 可能产生接口费用</small></span>
           </label>
         </fieldset>
-        <p id="mode-notice" class="mode-notice">当前问题只由本机知识库处理，不会发送到 DeepSeek。</p>
+        <p id="mode-notice" class="mode-notice">当前问题只由本机知识库或规则工具处理，不会发送到 DeepSeek。</p>
 
         <div id="messages" class="messages" aria-live="polite" aria-label="对话内容">
           <article class="message assistant-message">
             <div class="message-label">OpenXiyou</div>
-            <div class="message-bubble"><p>你好，我是 OpenXiyou。现在默认使用本地校园知识库，可以询问图书馆、心理中心、门诊部和招生就业处等首批问题。每条事实回答会附资料来源；没有依据时会明确说明资料不足。</p></div>
+            <div class="message-bubble"><p>你好，我是 OpenXiyou。可以查询首批校园资料，也可以按“高数85分4学分；英语76分3学分，求平均学分绩点”的格式使用绩点工具。规则计算全程在本机完成；第二课堂因现行完整规则不足，暂不猜测毕业条件。</p></div>
           </article>
         </div>
 
         <div id="error-banner" class="error-banner" role="alert" hidden></div>
         <form id="chat-form" class="composer" data-pending="false">
           <label for="message-input" class="input-label">输入问题</label>
-          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：图书馆分布在哪些校区？" required></textarea>
+          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：高数85分4学分；英语76分3学分，求平均学分绩点" required></textarea>
           <div class="composer-bottom">
             <div><span id="char-count" class="char-count">0 / 2000</span><p class="input-hint">Enter 发送，Shift + Enter 换行；刷新页面会清空对话</p></div>
             <button id="send-button" type="submit">发送</button>
