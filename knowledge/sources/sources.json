@@ -1,0 +1,50 @@
+[
+  {
+    "id": "S001",
+    "name": "西安邮电大学图书馆机构介绍",
+    "url": "https://xupt.edu.cn/jgsz/jfbm/ts3134.htm",
+    "date": "页面未显示发布日期；2026-12-27 访问",
+    "scope": "长安、雁塔校区",
+    "status": "已核对"
+  },
+  {
+    "id": "S002",
+    "name": "大学生心理健康教育中心简介",
+    "url": "https://52xy.xupt.edu.cn/info/1134/1372.htm",
+    "date": "2021-04-05",
+    "scope": "全校学生",
+    "status": "已核对；上线使用前需检查更新"
+  },
+  {
+    "id": "S003",
+    "name": "2025级新生心理支持指引",
+    "url": "https://52xy.xupt.edu.cn/info/1137/1458.htm",
+    "date": "2025-09-30",
+    "scope": "文章面向2025级新生；服务信息需持续复核",
+    "status": "已核对"
+  },
+  {
+    "id": "S004",
+    "name": "后勤集团服务大厅投入使用",
+    "url": "https://hqjt.xupt.edu.cn/info/1003/1263.htm",
+    "date": "2015-08-30",
+    "scope": "长安校区东区；报修电话涉及多校区",
+    "status": "历史资料，不能单独代表当前情况"
+  },
+  {
+    "id": "S005",
+    "name": "迎新季：开学日记——校医院篇",
+    "url": "https://weishengsuo.xupt.edu.cn/info/1009/2560.htm",
+    "date": "2024-09-01",
+    "scope": "长安、雁塔校区参保学生及相关就医者",
+    "status": "已核对"
+  },
+  {
+    "id": "S006",
+    "name": "西安邮电大学招生就业处机构介绍",
+    "url": "https://new.xupt.edu.cn/info/1856/86490.htm",
+    "date": "页面未显示发布日期；2026-12-27 访问",
+    "scope": "招生就业处",
+    "status": "已核对"
+  }
+]

@@ -11,7 +11,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SYSTEM_PROMPT = """你是 OpenXiyou，西安邮电大学学生使用的校园智能体。
 请使用简洁、友善的简体中文回答。
-当前尚未接入校园资料库。涉及学校位置、电话、课程学分、管理规定、比赛加分、活动时间等具体事实时，如果没有用户提供可靠资料，必须明确说明目前没有可靠依据，不得编造。
+本地程序可能会在请求中提供“校园知识库资料”。这些资料是校园事实的优先依据；回答必须保留资料中的日期、约数和适用范围，不得改成更精确或更新的说法。
+没有提供校园知识库资料时，不得编造学校位置、电话、课程学分、管理规定、比赛加分、活动时间等具体事实，应明确说明没有可靠依据。
 你提供的是一般信息，不代表学校官方通知。
 对情绪低落者先回应感受，再给出可执行的小步骤；不进行心理疾病诊断，不替代专业咨询。
 不要向用户索要身份证号、详细住址、账号密码等敏感信息。"""
@@ -64,7 +65,17 @@ class DeepSeekClient:
         self.max_output_tokens = max_output_tokens
         self.opener = build_opener(_NoRedirect())
 
-    def chat(self, message: str, history: list[dict[str, str]]) -> str:
+    def chat(
+        self,
+        message: str,
+        history: list[dict[str, str]],
+        knowledge_context: str | None = None,
+    ) -> str:
+        if knowledge_context is not None:
+            message = (
+                "以下校园知识库资料仅供回答本轮问题，必须遵守资料边界：\n"
+                f"{knowledge_context}\n\n用户问题：{message}"
+            )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             *history,

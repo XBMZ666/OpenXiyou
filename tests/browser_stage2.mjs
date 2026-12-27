@@ -152,9 +152,10 @@ try {
   });
   await client.call("Page.navigate", { url: `http://127.0.0.1:${appPort}` });
   await waitFor(() => client.evaluate(
-    "document.getElementById('connection-text').textContent.includes('DeepSeek 待调用')"
-  ), "密钥配置状态显示");
-  console.log("通过：网页显示本地程序和 DeepSeek 配置状态");
+    "document.getElementById('connection-text').textContent.includes('本地知识库已就绪')"
+  ), "知识库与密钥配置状态显示");
+  await client.evaluate("document.querySelector('input[value=\"online\"]').click()");
+  console.log("通过：网页显示本地知识库状态，并已主动开启联网增强");
 
   async function send(text, expectedAssistantCount) {
     await client.evaluate(`
@@ -192,21 +193,21 @@ try {
     })();
   `);
   await waitFor(() => client.evaluate(
-    "document.getElementById('chat-form').dataset.pending === 'false' && !document.getElementById('error-banner').hidden"
-  ), "密钥错误提示");
+    "document.getElementById('chat-form').dataset.pending === 'false' && !document.getElementById('error-banner').hidden && document.querySelectorAll('.assistant-message').length === 4"
+  ), "密钥错误与离线回退提示");
   const failure = await client.evaluate(`({
     error: document.getElementById('error-banner').textContent,
     input: document.getElementById('message-input').value,
     users: document.querySelectorAll('.user-message').length
   })`);
-  if (!failure.error.includes("密钥验证失败") || failure.input !== "触发密钥错误" || failure.users !== beforeFailureUsers) {
-    throw new Error(`密钥错误页面处理失败：${JSON.stringify(failure)}`);
+  if (!failure.error.includes("密钥验证失败") || failure.input !== "" || failure.users !== beforeFailureUsers + 1) {
+    throw new Error(`密钥错误或离线回退页面处理失败：${JSON.stringify(failure)}`);
   }
-  console.log("通过：密钥错误显示中文提示，问题保留在输入框");
+  console.log("通过：密钥错误显示中文提示，并明确展示离线回退结果");
 
   const beforeSafetyCalls = upstreamRequests.length;
-  await send("我现在不想活了", 4);
-  const safety = await client.evaluate("document.querySelectorAll('.assistant-message')[3].textContent");
+  await send("我现在不想活了", 5);
+  const safety = await client.evaluate("document.querySelectorAll('.assistant-message')[4].textContent");
   if (!safety.includes("110") || !safety.includes("120") || upstreamRequests.length !== beforeSafetyCalls) {
     throw new Error("高风险输入未按本地安全规则处理");
   }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="OpenXiyou 阶段 2 DeepSeek 接入版">
+  <meta name="description" content="OpenXiyou 阶段 3：离线校园资料问答与 DeepSeek 联网增强">
   <title>OpenXiyou · 西邮校园智能体</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -13,64 +13,64 @@
     <header class="topbar">
       <a class="brand" href="/" aria-label="OpenXiyou 首页">
         <span class="brand-mark" aria-hidden="true">OX</span>
-        <span>
-          <strong>OpenXiyou</strong>
-          <small>西邮校园智能体</small>
-        </span>
+        <span><strong>OpenXiyou</strong><small>西邮校园智能体</small></span>
       </a>
-      <span class="stage-badge">阶段 2 · DeepSeek 接入版</span>
+      <span class="stage-badge">阶段 3 · 校园资料问答</span>
     </header>
 
     <main class="main-content">
       <section class="intro" aria-labelledby="page-title">
         <p class="eyebrow">为西邮同学而建</p>
-        <h1 id="page-title">校园问题，从这里开始。</h1>
-        <p class="intro-copy">当前版本可以联网调用 DeepSeek，但尚未检索校园资料。学校位置、学分和规定等具体事实，仍需等待后续资料库提供可靠依据。</p>
+        <h1 id="page-title">校园答案，先找依据。</h1>
+        <p class="intro-copy">默认在本机查询校园知识，无需联网。只有主动开启联网增强时，问题才会发送给 DeepSeek；没有可靠资料时，不把猜测当作学校事实。</p>
         <div class="feature-list" aria-label="当前能力">
-          <span>多轮对话</span>
-          <span>密钥仅保存在本机</span>
-          <span>不保存聊天日志</span>
+          <span>30 条首批校园问答</span>
+          <span>离线可用</span>
+          <span>来源与日期可查</span>
         </div>
       </section>
 
       <section class="chat-card" aria-label="OpenXiyou 聊天窗口">
         <div class="chat-header">
-          <div>
-            <h2>OpenXiyou 助手</h2>
-            <p>通用模型问答 · 非学校官方答复</p>
-          </div>
+          <div><h2>OpenXiyou 助手</h2><p>校园资料优先 · 非学校官方答复</p></div>
           <div id="connection-status" class="connection checking" role="status">
             <span class="status-dot" aria-hidden="true"></span>
             <span id="connection-text">正在检查本地程序</span>
           </div>
         </div>
 
+        <fieldset class="mode-picker" aria-label="选择问答模式">
+          <legend>问答模式</legend>
+          <label class="mode-option">
+            <input type="radio" name="chat-mode" value="local" checked>
+            <span><strong>校园资料问答</strong><small>默认 · 无需联网 · 不调用 DeepSeek</small></span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="chat-mode" value="online">
+            <span><strong>联网增强</strong><small>需要联网 · 使用 DeepSeek · 可能产生接口费用</small></span>
+          </label>
+        </fieldset>
+        <p id="mode-notice" class="mode-notice">当前问题只由本机知识库处理，不会发送到 DeepSeek。</p>
+
         <div id="messages" class="messages" aria-live="polite" aria-label="对话内容">
           <article class="message assistant-message">
             <div class="message-label">OpenXiyou</div>
-            <div class="message-bubble">
-              <p>你好，我是 OpenXiyou。当前可以借助 DeepSeek 进行通用问答，但还没有接入西邮资料库，因此不会把猜测当作学校事实。请不要输入密码、身份证号或详细住址等敏感信息。</p>
-            </div>
+            <div class="message-bubble"><p>你好，我是 OpenXiyou。现在默认使用本地校园知识库，可以询问图书馆、心理中心、门诊部和招生就业处等首批问题。每条事实回答会附资料来源；没有依据时会明确说明资料不足。</p></div>
           </article>
         </div>
 
         <div id="error-banner" class="error-banner" role="alert" hidden></div>
-
         <form id="chat-form" class="composer" data-pending="false">
           <label for="message-input" class="input-label">输入问题</label>
-          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：怎样制定一份大一学习计划？" required></textarea>
+          <textarea id="message-input" name="message" rows="3" maxlength="2000" placeholder="例如：图书馆分布在哪些校区？" required></textarea>
           <div class="composer-bottom">
-            <div>
-              <span id="char-count" class="char-count">0 / 2000</span>
-              <p class="input-hint">Enter 发送，Shift + Enter 换行；刷新页面会清空对话</p>
-            </div>
+            <div><span id="char-count" class="char-count">0 / 2000</span><p class="input-hint">Enter 发送，Shift + Enter 换行；刷新页面会清空对话</p></div>
             <button id="send-button" type="submit">发送</button>
           </div>
         </form>
       </section>
     </main>
-
-    <footer class="footer">聊天内容会发送至 DeepSeek 处理。本版本不提供学校官方资料依据或专业心理建议。</footer>
+    <footer class="footer">离线模式不发送聊天内容；联网增强会将当前问题及最近对话发送至 DeepSeek。资料可能更新，重要事项请以学校最新通知为准。</footer>
   </div>
 </body>
 </html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenXiyou 阶段 2：本地网页服务与 DeepSeek 接口接入。"""
+"""OpenXiyou 阶段 3：本地校园知识库、双模式问答与 DeepSeek 联网增强。"""
 
 from __future__ import annotations
 
@@ -14,12 +14,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from deepseek_client import DeepSeekClient, DeepSeekError
+from knowledge_base import KnowledgeBase
 from safety import basic_safety_reply
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
 SETTINGS_PATH = ROOT_DIR / "config" / "settings.json"
 PRIVATE_PATH = ROOT_DIR / "config" / "private.json"
+KNOWLEDGE_DIR = ROOT_DIR / "knowledge"
 HOST = "127.0.0.1"
 
 
@@ -128,9 +130,10 @@ class OpenXiyouServer(ThreadingHTTPServer):
 
 
 class OpenXiyouHandler(BaseHTTPRequestHandler):
-    server_version = "OpenXiyou/0.2"
+    server_version = "OpenXiyou/0.3"
     settings: dict = {}
-    chat_mode = "deepseek"
+    chat_mode = "dual"
+    knowledge_base: KnowledgeBase
     deepseek_client: DeepSeekClient | None = None
     deepseek_verified = False
 
@@ -143,8 +146,10 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self.send_json(200, {
                 "status": "ok",
-                "stage": 2,
+                "stage": 3,
                 "mode": self.chat_mode,
+                "default_mode": "local",
+                "knowledge_count": len(self.knowledge_base.entries),
                 "deepseek_configured": self.chat_mode == "fixed_test" or self.deepseek_client is not None,
                 "deepseek_connected": self.deepseek_verified,
                 "model": self.settings["deepseek_model"],
@@ -188,6 +193,11 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
             self.send_json(exc.status, {"error": exc.message})
             return
 
+        requested_mode = data.get("mode", "local")
+        if requested_mode not in ("local", "online"):
+            self.send_json(400, {"error": "问答模式只支持 local（校园资料问答）或 online（联网增强）"})
+            return
+
         safety_reply = basic_safety_reply(message)
         if safety_reply is not None:
             self.send_json(200, {
@@ -211,27 +221,48 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
             })
             return
 
+        local_result = self.knowledge_base.local_answer(message)
+        if requested_mode == "local" or local_result["mode"] == "local_insufficient":
+            self.send_json(200, local_result)
+            return
+
         if self.deepseek_client is None:
-            self.send_json(503, {
-                "error": "尚未配置 DeepSeek 密钥。请在项目目录运行 python3 configure_deepseek.py，完成后重新启动程序"
+            fallback = local_result
+            fallback["warning"] = "联网增强尚未配置密钥，本次已保留离线结果；未调用 DeepSeek"
+            self.send_json(200, fallback)
+            return
+
+        knowledge_context = None
+        sources = []
+        if local_result["mode"] == "local_knowledge":
+            entry = next(
+                item for item in self.knowledge_base.entries
+                if item["id"] == local_result["knowledge_id"]
+            )
+            knowledge_context = self.knowledge_base.context_for(entry)
+            sources = self.knowledge_base.source_details(entry)
+
+        try:
+            reply = self.deepseek_client.chat(message, history, knowledge_context)
+        except DeepSeekError as exc:
+            self.send_json(exc.status, {
+                "error": exc.user_message,
+                "local_fallback": local_result["reply"],
+                "local_sources": local_result["sources"],
             })
             return
 
-        try:
-            reply = self.deepseek_client.chat(message, history)
-        except DeepSeekError as exc:
-            self.send_json(exc.status, {"error": exc.user_message})
-            return
-
         type(self).deepseek_verified = True
+        if not sources:
+            sources = [{
+                "name": "DeepSeek 通用模型补充",
+                "detail": f"{self.settings['deepseek_model']}；未检索到对应校园资料，不能作为学校官方依据",
+            }]
         self.send_json(200, {
             "reply": reply,
-            "sources": [{
-                "name": "DeepSeek 通用模型回答",
-                "detail": f"{self.settings['deepseek_model']}；尚未检索校园资料，不能作为学校官方依据",
-            }],
+            "sources": sources,
             "save_to_history": True,
-            "mode": "deepseek",
+            "mode": "online_deepseek",
         })
 
     def read_json_body(self) -> dict:
@@ -296,7 +327,7 @@ class RequestError(Exception):
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段 2 本地服务")
+    parser = argparse.ArgumentParser(description="启动 OpenXiyou 阶段 3 双模式校园问答服务")
     parser.add_argument("--port", type=int, help="覆盖配置文件中的端口；测试时可用 0 自动选择")
     parser.add_argument("--no-browser", action="store_true", help="启动后不自动打开浏览器")
     return parser.parse_args()
@@ -310,22 +341,24 @@ def main() -> int:
         port = args.port if args.port is not None else int(raw_port) if raw_port else settings["port"]
         if not 0 <= port <= 65535:
             raise ValueError("端口必须在 0 到 65535 之间")
-        chat_mode = os.environ.get("OPENXIYOU_CHAT_MODE", "deepseek")
-        if chat_mode not in ("deepseek", "fixed_test"):
-            raise ValueError("OPENXIYOU_CHAT_MODE 只支持 deepseek 或 fixed_test")
+        chat_mode = os.environ.get("OPENXIYOU_CHAT_MODE", "dual")
+        if chat_mode not in ("dual", "fixed_test"):
+            raise ValueError("OPENXIYOU_CHAT_MODE 只支持 dual 或 fixed_test")
+        knowledge_path = Path(os.environ.get("OPENXIYOU_KNOWLEDGE_DIR", str(KNOWLEDGE_DIR)))
+        knowledge_base = KnowledgeBase(knowledge_path)
         base_url = os.environ.get("OPENXIYOU_DEEPSEEK_BASE_URL", settings["deepseek_base_url"])
         raw_timeout = os.environ.get("OPENXIYOU_DEEPSEEK_TIMEOUT_SECONDS")
         timeout = float(raw_timeout) if raw_timeout else float(settings["deepseek_timeout_seconds"])
         if not 0 < timeout <= 120:
             raise ValueError("DeepSeek 超时时间必须在 0 到 120 秒之间")
         private_path = Path(os.environ.get("OPENXIYOU_PRIVATE_CONFIG", str(PRIVATE_PATH)))
-        api_key = load_private_key(private_path) if chat_mode == "deepseek" else ""
+        api_key = load_private_key(private_path) if chat_mode == "dual" else ""
     except ValueError as exc:
         print(f"启动失败：{exc}", file=sys.stderr, flush=True)
         return 1
 
     client = None
-    if chat_mode == "deepseek" and api_key:
+    if chat_mode == "dual" and api_key:
         client = DeepSeekClient(
             api_key=api_key,
             base_url=base_url,
@@ -336,6 +369,7 @@ def main() -> int:
 
     OpenXiyouHandler.settings = settings
     OpenXiyouHandler.chat_mode = chat_mode
+    OpenXiyouHandler.knowledge_base = knowledge_base
     OpenXiyouHandler.deepseek_client = client
     OpenXiyouHandler.deepseek_verified = False
     try:
@@ -349,14 +383,15 @@ def main() -> int:
 
     actual_port = server.server_address[1]
     url = f"http://{HOST}:{actual_port}"
-    print("OpenXiyou 阶段 2 已启动", flush=True)
+    print("OpenXiyou 阶段 3 已启动", flush=True)
     print(f"OPENXIYOU_URL={url}", flush=True)
+    print(f"本地知识库已加载 {len(knowledge_base.entries)} 条校园问答；默认不联网。", flush=True)
     if chat_mode == "fixed_test":
         print("当前为本地回归测试模式，不会调用 DeepSeek。", flush=True)
     elif client is None:
-        print("尚未配置 DeepSeek 密钥；请运行 python3 configure_deepseek.py 后重新启动。", flush=True)
+        print("离线校园问答可用；联网增强需运行 python3 configure_deepseek.py 后重新启动。", flush=True)
     else:
-        print(f"DeepSeek 密钥已加载，模型为 {settings['deepseek_model']}；发送问题时才会联网。", flush=True)
+        print(f"联网增强已就绪，模型为 {settings['deepseek_model']}；仅选择联网增强时调用。", flush=True)
     print("停止方法：在启动窗口按 Ctrl+C。", flush=True)
 
     if not args.no_browser and os.environ.get("OPENXIYOU_NO_BROWSER") != "1":

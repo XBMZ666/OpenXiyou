@@ -116,7 +116,7 @@ class StageTwoTests(unittest.TestCase):
         self.upstream.reset()
 
     def chat(self, message: str, history: list | None = None) -> tuple[int, dict]:
-        payload = json.dumps({"message": message, "history": history or []}).encode("utf-8")
+        payload = json.dumps({"message": message, "history": history or [], "mode": "online"}).encode("utf-8")
         status, body, _ = request(self.app.port, "/api/chat", payload)
         return status, json.loads(body)
 
@@ -124,8 +124,8 @@ class StageTwoTests(unittest.TestCase):
         status, body, _ = request(self.app.port, "/api/health")
         health = json.loads(body)
         self.assertEqual(status, 200)
-        self.assertEqual(health["stage"], 2)
-        self.assertEqual(health["mode"], "deepseek")
+        self.assertEqual(health["stage"], 3)
+        self.assertEqual(health["mode"], "dual")
         self.assertTrue(health["deepseek_configured"])
         self.assertEqual(health["model"], "deepseek-flash")
         self.assertNotIn(FAKE_KEY, body.decode("utf-8"))
@@ -134,8 +134,8 @@ class StageTwoTests(unittest.TestCase):
         status, data = self.chat("你好")
         self.assertEqual(status, 200)
         self.assertEqual(data["reply"], "模拟回答：你好")
-        self.assertEqual(data["mode"], "deepseek")
-        self.assertIn("尚未检索校园资料", data["sources"][0]["detail"])
+        self.assertEqual(data["mode"], "online_deepseek")
+        self.assertIn("未检索到对应校园资料", data["sources"][0]["detail"])
         upstream = self.upstream.requests[0]
         self.assertEqual(upstream["path"], "/chat/completions")
         self.assertEqual(upstream["authorization"], f"Bearer {FAKE_KEY}")
@@ -245,7 +245,7 @@ class StageTwoTests(unittest.TestCase):
 
         status, data = self.chat("最近学习压力有点大")
         self.assertEqual(status, 200)
-        self.assertEqual(data["mode"], "deepseek")
+        self.assertEqual(data["mode"], "online_deepseek")
         self.assertEqual(len(self.upstream.requests), 1)
 
     def test_11_private_file_permissions_and_public_secret_scan(self) -> None:
@@ -272,7 +272,7 @@ class StageTwoTests(unittest.TestCase):
             with self.subTest(path=str(public_file.relative_to(ROOT))):
                 self.assertIsNone(pattern.search(public_file.read_text(encoding="utf-8")))
 
-    def test_12_missing_key_keeps_server_running_and_gives_setup_instruction(self) -> None:
+    def test_12_missing_key_keeps_offline_service_available(self) -> None:
         missing_path = Path(self.temp_dir.name) / "missing.json"
         app = RunningServer(available_port(), extra_env={
             "OPENXIYOU_PRIVATE_CONFIG": str(missing_path),
@@ -280,10 +280,12 @@ class StageTwoTests(unittest.TestCase):
         })
         try:
             app.start()
-            payload = json.dumps({"message": "没有密钥", "history": []}).encode("utf-8")
+            payload = json.dumps({"message": "没有密钥", "history": [], "mode": "online"}).encode("utf-8")
             status, body, _ = request(app.port, "/api/chat", payload)
-            self.assertEqual(status, 503)
-            self.assertIn("configure_deepseek.py", json.loads(body)["error"])
+            data = json.loads(body)
+            self.assertEqual(status, 200)
+            self.assertEqual(data["mode"], "local_no_match")
+            self.assertIn("尚未配置密钥", data["warning"])
             health_status, _, _ = request(app.port, "/api/health")
             self.assertEqual(health_status, 200)
         finally:
