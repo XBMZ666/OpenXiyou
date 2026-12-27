@@ -102,7 +102,7 @@ try {
   await client.call("Runtime.enable");
   await client.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
   await client.call("Page.navigate", { url: `http://127.0.0.1:${appPort}` });
-  await waitFor(() => client.eval("document.getElementById('connection-text').textContent.includes('30 条')"), "知识库状态");
+  await waitFor(() => client.eval("/本地知识库已就绪 · \\d+ 条/.test(document.getElementById('connection-text').textContent)"), "知识库状态");
   const initial = await client.eval(`({local:document.querySelector('input[value="local"]').checked, notice:document.getElementById('mode-notice').textContent})`);
   if (!initial.local || !initial.notice.includes("不会发送")) throw new Error("默认模式不是离线校园问答");
   console.log("通过：网页默认选择校园资料问答，并明确不发送聊天内容");

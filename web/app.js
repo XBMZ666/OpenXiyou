@@ -188,6 +188,10 @@ async function checkHealth() {
     connectionText.textContent = health.mode === "fixed_test"
       ? "本地回归测试模式"
       : `本地知识库已就绪 · ${health.knowledge_count} 条${semanticLabel}`;
+    const knowledgeFeature = document.getElementById("knowledge-feature");
+    if (knowledgeFeature && Number.isInteger(health.knowledge_count)) {
+      knowledgeFeature.textContent = `${health.knowledge_count} 条校园问答`;
+    }
     updateModeNotice();
   } catch (error) {
     connection.className = "connection offline";

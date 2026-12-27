@@ -104,7 +104,7 @@ try {
   await client.call("Runtime.enable");
   await client.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
   await client.call("Page.navigate", { url: `http://127.0.0.1:${appPort}` });
-  await waitFor(() => client.eval("document.getElementById('connection-text').textContent.includes('30 条')"), "知识库状态");
+  await waitFor(() => client.eval("/本地知识库已就绪 · \\d+ 条/.test(document.getElementById('connection-text').textContent)"), "知识库状态");
 
   async function send(text, count) {
     await client.eval(`(() => { const field=document.getElementById('message-input'); field.value=${JSON.stringify(text)}; field.dispatchEvent(new Event('input',{bubbles:true})); document.getElementById('chat-form').requestSubmit(); })()`);

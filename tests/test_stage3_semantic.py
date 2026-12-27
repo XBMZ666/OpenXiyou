@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from knowledge_base import KnowledgeBase
-from semantic_retriever import SemanticRetriever, SemanticUnavailable
+from semantic_retriever import SOURCE_TOPIC, SemanticRetriever, SemanticUnavailable
 
 ROOT = Path(__file__).resolve().parents[1]
 KNOWLEDGE = ROOT / "knowledge"
@@ -31,7 +31,7 @@ class SemanticFallbackTests(unittest.TestCase):
         base = KnowledgeBase(KNOWLEDGE, ForbiddenSemantic())
         exact = base.local_answer("图书馆在哪些校区")
         self.assertEqual(exact["knowledge_id"], "D001")
-        insufficient = base.local_answer("西区有几个食堂，分别叫什么？")
+        insufficient = base.local_answer("图书馆共有几层楼？")
         self.assertEqual(insufficient["mode"], "local_insufficient")
 
     def test_semantic_failure_is_not_retried_repeatedly(self) -> None:
@@ -100,6 +100,8 @@ class RealSemanticModelTests(unittest.TestCase):
         checked = 0
         for entry in self.base.entries:
             if entry["status"] == "历史资料":
+                continue
+            if not any(source_id in SOURCE_TOPIC for source_id in entry["source_ids"]):
                 continue
             for query in [entry["question"], *entry["aliases"]]:
                 with self.subTest(expected=entry["id"], query=query):

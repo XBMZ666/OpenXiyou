@@ -78,8 +78,9 @@ class StageThreeDataTests(unittest.TestCase):
                     self.assertIn("http", source["url"])
                     self.assertTrue(source["detail"])
 
-    def test_02_all_ten_boundary_cases_are_not_answered_with_guesses(self) -> None:
-        self.assertEqual(len(self.unsupported), 10)
+    def test_02_boundary_cases_are_not_answered_with_guesses(self) -> None:
+        # 原 U002（西区食堂名单）已补入同学整理文档，现由 D056 正常回答。
+        self.assertEqual(len(self.unsupported), 9)
         for case_id, question in self.unsupported.items():
             with self.subTest(case_id=case_id, question=question):
                 result = self.kb.local_answer(question)
@@ -87,6 +88,9 @@ class StageThreeDataTests(unittest.TestCase):
                 self.assertEqual(result["rule_id"], case_id)
                 self.assertEqual(result["sources"], [])
                 self.assertTrue(any(word in result["reply"] for word in ("不能", "无法", "没有", "需要", "明确")))
+        resolved = self.kb.local_answer("西区有几个食堂，分别叫什么？")
+        self.assertEqual(resolved["mode"], "local_knowledge")
+        self.assertEqual(resolved["knowledge_id"], "D056")
 
     def test_03_alias_ambiguity_and_unknown_questions(self) -> None:
         alias = self.kb.local_answer("校医院急诊电话是什么？")
