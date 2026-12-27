@@ -15,6 +15,7 @@ PRIVATE_FILES = {"config/private.json", "config/private.local.json"}
 SENSITIVE_NAMES = {".env", ".env.local", ".env.production"}
 DEEPSEEK_KEY = re.compile(rb"sk-[A-Za-z0-9]{20,}")
 TEXT_SUFFIXES = {".py", ".js", ".mjs", ".html", ".css", ".json", ".sh", ".md", ".txt"}
+EXCLUDED_DIRS = {".git", ".workbuddy", ".venv", "models", ".cache"}
 
 
 def inspect_content(relative_path: str, content: bytes, staged: bool) -> list[str]:
@@ -39,7 +40,7 @@ def inspect_content(relative_path: str, content: bytes, staged: bool) -> list[st
 def working_tree_files() -> list[Path]:
     files = []
     for path in ROOT.rglob("*"):
-        if not path.is_file() or ".git" in path.parts or ".workbuddy" in path.parts:
+        if not path.is_file() or EXCLUDED_DIRS.intersection(path.parts):
             continue
         relative = path.relative_to(ROOT).as_posix()
         if relative in PRIVATE_FILES:

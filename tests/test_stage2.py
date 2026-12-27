@@ -266,7 +266,7 @@ class StageTwoTests(unittest.TestCase):
             if path.is_file()
             and path.suffix in (".py", ".js", ".html", ".json", ".sh", ".md")
             and path.name != "private.json"
-            and ".workbuddy" not in path.parts
+            and not {".workbuddy", ".git", ".venv", "models", ".cache"}.intersection(path.parts)
         ]
         for public_file in public_files:
             with self.subTest(path=str(public_file.relative_to(ROOT))):

@@ -13,4 +13,9 @@ if [[ "${OPENXIYOU_NO_BROWSER:-0}" == "1" ]]; then
   args+=("--no-browser")
 fi
 
-exec python3 "$ROOT_DIR/server.py" "${args[@]}"
+PYTHON_BIN="python3"
+if [[ -x "$ROOT_DIR/.venv/bin/python" ]]; then
+  PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
+fi
+
+exec "$PYTHON_BIN" "$ROOT_DIR/server.py" "${args[@]}"

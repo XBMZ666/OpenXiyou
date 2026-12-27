@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from semantic_retriever import SemanticRetriever, SemanticUnavailable
+
 
 class KnowledgeError(ValueError):
     """知识数据缺失或格式不正确。"""
@@ -52,8 +54,10 @@ def similarity(query: str, candidate: str) -> float:
 
 
 class KnowledgeBase:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, semantic_retriever: SemanticRetriever | None = None):
         self.root = root
+        self.semantic_retriever = semantic_retriever
+        self.semantic_warning = ""
         self.entries = self._load_json(root / "manual" / "campus_qa.json")
         self.unsupported = self._load_json(root / "manual" / "unsupported_topics.json")
         sources = self._load_json(root / "sources" / "sources.json")
@@ -140,7 +144,7 @@ class KnowledgeBase:
             result = SearchResult(entry, score)
             if best is None or result.score > best.score:
                 best = result
-        if best is None or best.score < 0.48:
+        if best is None or best.score < 0.50:
             return None
         return best
 
@@ -155,20 +159,46 @@ class KnowledgeBase:
                 "save_to_history": True,
             }
         result = self.search(message)
-        if result is None:
+        if result is not None and not SemanticRetriever._detail_allowed(result.entry, message):
+            result = None
+        if result is not None:
             return {
-                "reply": "目前校园知识库没有找到足够可靠的对应资料，因此离线模式不作猜测。你可以换一种更具体的问法；开启“联网增强”后可询问一般问题，但模型补充的内容仍不能视为学校官方依据。",
-                "sources": [],
-                "mode": "local_no_match",
+                "reply": result.entry["answer"],
+                "sources": self.source_details(result.entry),
+                "mode": "local_knowledge",
+                "knowledge_id": result.entry["id"],
                 "save_to_history": True,
             }
-        return {
-            "reply": result.entry["answer"],
-            "sources": self.source_details(result.entry),
-            "mode": "local_knowledge",
-            "knowledge_id": result.entry["id"],
+        if self.semantic_retriever is not None:
+            try:
+                semantic_match = self.semantic_retriever.search(message)
+            except SemanticUnavailable as exc:
+                self.semantic_warning = str(exc)
+            else:
+                if semantic_match is not None:
+                    return {
+                        "reply": semantic_match.entry["answer"],
+                        "sources": self.source_details(semantic_match.entry),
+                        "mode": "local_semantic",
+                        "knowledge_id": semantic_match.entry["id"],
+                        "semantic_score": round(semantic_match.score, 4),
+                        "semantic_margin": round(semantic_match.margin, 4),
+                        "save_to_history": True,
+                    }
+        response = {
+            "reply": "目前校园知识库没有找到足够可靠的对应资料，因此离线模式不作猜测。你可以换一种更具体的问法；开启“联网增强”后可询问一般问题，但模型补充的内容仍不能视为学校官方依据。",
+            "sources": [],
+            "mode": "local_no_match",
             "save_to_history": True,
         }
+        if self.semantic_warning:
+            response["warning"] = "本地语义模型当前不可用，本次仅使用基础文字检索。"
+        return response
+
+    def semantic_status(self) -> dict:
+        if self.semantic_retriever is None:
+            return {"state": "disabled", "local_files_only": True, "error": ""}
+        return self.semantic_retriever.status
 
     def context_for(self, entry: dict) -> str:
         sources = self.source_details(entry)

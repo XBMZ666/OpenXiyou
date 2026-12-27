@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from deepseek_client import DeepSeekClient, DeepSeekError
 from knowledge_base import KnowledgeBase
 from safety import basic_safety_reply
+from semantic_retriever import SemanticRetriever
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
@@ -130,7 +131,7 @@ class OpenXiyouServer(ThreadingHTTPServer):
 
 
 class OpenXiyouHandler(BaseHTTPRequestHandler):
-    server_version = "OpenXiyou/0.3"
+    server_version = "OpenXiyou/0.4"
     settings: dict = {}
     chat_mode = "dual"
     knowledge_base: KnowledgeBase
@@ -150,6 +151,7 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
                 "mode": self.chat_mode,
                 "default_mode": "local",
                 "knowledge_count": len(self.knowledge_base.entries),
+                "semantic": self.knowledge_base.semantic_status(),
                 "deepseek_configured": self.chat_mode == "fixed_test" or self.deepseek_client is not None,
                 "deepseek_connected": self.deepseek_verified,
                 "model": self.settings["deepseek_model"],
@@ -234,7 +236,7 @@ class OpenXiyouHandler(BaseHTTPRequestHandler):
 
         knowledge_context = None
         sources = []
-        if local_result["mode"] == "local_knowledge":
+        if local_result["mode"] in ("local_knowledge", "local_semantic"):
             entry = next(
                 item for item in self.knowledge_base.entries
                 if item["id"] == local_result["knowledge_id"]
@@ -346,6 +348,19 @@ def main() -> int:
             raise ValueError("OPENXIYOU_CHAT_MODE 只支持 dual 或 fixed_test")
         knowledge_path = Path(os.environ.get("OPENXIYOU_KNOWLEDGE_DIR", str(KNOWLEDGE_DIR)))
         knowledge_base = KnowledgeBase(knowledge_path)
+        semantic_enabled = os.environ.get("OPENXIYOU_SEMANTIC", "1") == "1" and chat_mode != "fixed_test"
+        if semantic_enabled:
+            model_path = Path(os.environ.get("OPENXIYOU_SEMANTIC_MODEL_DIR", str(ROOT_DIR / "models")))
+            min_score = float(os.environ.get("OPENXIYOU_SEMANTIC_MIN_SCORE", "0.56"))
+            min_margin = float(os.environ.get("OPENXIYOU_SEMANTIC_MIN_MARGIN", "0.005"))
+            if not 0 <= min_score <= 1 or not 0 <= min_margin < 1:
+                raise ValueError("语义检索分数门槛必须在 0 到 1 之间，前两名差距必须大于等于 0 且小于 1")
+            knowledge_base.semantic_retriever = SemanticRetriever(
+                knowledge_base.entries,
+                model_path,
+                min_score=min_score,
+                min_margin=min_margin,
+            )
         base_url = os.environ.get("OPENXIYOU_DEEPSEEK_BASE_URL", settings["deepseek_base_url"])
         raw_timeout = os.environ.get("OPENXIYOU_DEEPSEEK_TIMEOUT_SECONDS")
         timeout = float(raw_timeout) if raw_timeout else float(settings["deepseek_timeout_seconds"])
@@ -386,6 +401,10 @@ def main() -> int:
     print("OpenXiyou 阶段 3 已启动", flush=True)
     print(f"OPENXIYOU_URL={url}", flush=True)
     print(f"本地知识库已加载 {len(knowledge_base.entries)} 条校园问答；默认不联网。", flush=True)
+    if semantic_enabled:
+        print("本地语义检索已配置：首次文字检索未命中时按需加载，只读取本地模型。", flush=True)
+    else:
+        print("本地语义检索已停用，仅使用基础文字检索。", flush=True)
     if chat_mode == "fixed_test":
         print("当前为本地回归测试模式，不会调用 DeepSeek。", flush=True)
     elif client is None:

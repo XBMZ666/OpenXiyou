@@ -117,12 +117,17 @@ try {
   if (!local.text.includes("长安校区") || !local.text.includes("S001") || !local.href?.startsWith("https://xupt.edu.cn/")) throw new Error(`离线答案或来源链接不正确：${JSON.stringify(local)}`);
   console.log("通过：离线问题返回答案和可点击官方来源，模型请求为0次");
 
+  await send("我想去图书馆看书，那里大概能坐多少人？", 3);
+  const semantic = await client.eval(`({text:document.querySelectorAll('.assistant-message')[2].textContent,status:document.getElementById('connection-text').textContent})`);
+  if (!semantic.text.includes("3900余席") || !semantic.status.includes("语义检索已加载") || requests.length !== 0) throw new Error(`本地语义问答失败：${JSON.stringify(semantic)}`);
+  console.log("通过：自然改写由本地语义模型命中D004，仍未调用DeepSeek");
+
   await client.eval("document.querySelector('input[value=\"online\"]').click()");
-  await send("校医院急诊电话是什么？", 3);
+  await send("校医院急诊电话是什么？", 4);
   if (requests.length !== 1 || !requests[0].messages.at(-1).content.includes("已核对答案") || !requests[0].messages.at(-1).content.includes("88166120")) throw new Error("联网增强未携带匹配知识");
-  await send("大学生安全教育这门课几学分？", 4);
+  await send("大学生安全教育这门课几学分？", 5);
   if (requests.length !== 1) throw new Error("资料不足问题被发送给模型猜测");
-  const insufficient = await client.eval("document.querySelectorAll('.assistant-message')[3].textContent");
+  const insufficient = await client.eval("document.querySelectorAll('.assistant-message')[4].textContent");
   if (!insufficient.includes("培养方案")) throw new Error("资料不足提示未显示");
   console.log("通过：联网增强携带知识资料；资料不足问题仍由本地规则处理");
 

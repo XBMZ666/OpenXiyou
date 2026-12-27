@@ -145,6 +145,8 @@ async function sendMessage() {
       if (data.mode === "online_deepseek") {
         connection.className = "connection online";
         connectionText.textContent = "联网增强已完成";
+      } else if (data.mode === "local_semantic") {
+        connectionText.textContent = "本地知识库已就绪 · 语义检索已加载";
       }
     }
   } catch (error) {
@@ -178,9 +180,14 @@ async function checkHealth() {
     const health = await response.json();
     deepseekConfigured = health.deepseek_configured && health.mode !== "fixed_test";
     connection.className = "connection online";
+    const semanticLabel = health.semantic?.state === "ready"
+      ? " · 语义检索已加载"
+      : health.semantic?.state === "not_loaded"
+        ? " · 语义检索按需加载"
+        : "";
     connectionText.textContent = health.mode === "fixed_test"
       ? "本地回归测试模式"
-      : `本地知识库已就绪 · ${health.knowledge_count} 条`;
+      : `本地知识库已就绪 · ${health.knowledge_count} 条${semanticLabel}`;
     updateModeNotice();
   } catch (error) {
     connection.className = "connection offline";
